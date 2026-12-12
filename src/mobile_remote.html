@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="HX Unbound">
+<meta name="theme-color" content="#0e1014">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/remote_icons/icon-180.png">
+<title>HX Edit Unbound</title>
+<style>
+  :root { --bg: #0e1014; --panel: #16181d; --raise: #1d2026; --raise2: #262a32; --line: #2c3039; --ink: #eceef2; --dim: #9aa2b4;
+    --faint: #626a7a; --gold: #f0c94a; --accent: #6f5ed0; --safe-b: env(safe-area-inset-bottom, 0px); --safe-t: env(safe-area-inset-top, 0px); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overscroll-behavior: none;
+    font: 15px/1.35 -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif; -webkit-user-select: none; user-select: none; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  [hidden] { display: none !important; }
+  .num { font-variant-numeric: tabular-nums; }
+  .app { height: 100%; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; }
+
+  /* header: the preset, previous / next, save */
+  header { padding: calc(var(--safe-t) + 10px) 12px 10px; display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px 44px; gap: 6px; align-items: center;
+    background: var(--panel); border-bottom: 1px solid var(--line); }
+  .step, .hbtn { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; color: var(--dim); }
+  .step:active, .hbtn:active { background: var(--raise2); }
+  .step svg, .hbtn svg { width: 18px; height: 18px; }
+  .now { min-width: 0; text-align: center; padding: 2px 4px; border-radius: 10px; }
+  .now small { display: block; color: var(--dim); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .now b { display: block; font-size: 19px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .now b i { color: var(--faint); font-style: normal; font-weight: 400; margin-right: 6px; }
+  .now b .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--gold); margin-left: 6px; vertical-align: middle; }
+  .hbtn.save { color: var(--ink); } .hbtn.save.dirty { color: var(--gold); }
+  .hbtn.next { grid-column: 3; } .hbtn.save { grid-column: 4; }
+  .status { grid-column: 1 / -1; text-align: center; font-size: 11.5px; color: var(--faint); margin-top: -2px; }
+  .status.off { color: #ff8a7a; }
+
+  /* tabs */
+  nav { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 8px 12px; background: var(--bg); }
+  nav button { height: 36px; border-radius: 10px; color: var(--dim); font-weight: 600; font-size: 14px; }
+  nav button.on { background: var(--raise2); color: var(--ink); }
+
+  main { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 4px 12px 16px; }
+  h5 { margin: 14px 4px 8px; font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); font-weight: 650; }
+
+  /* the chain as a list: tap a block for its controls; the switch turns it on and off */
+  .blk { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 60px; padding: 8px 8px 8px 14px;
+    border-radius: 14px; background: var(--panel); border: 1px solid var(--line); margin-bottom: 8px; width: 100%; text-align: left; }
+  .blk.sel { border-color: rgb(var(--c) / .8); box-shadow: inset 0 0 0 1px rgb(var(--c) / .35); }
+  .blk .led { width: 10px; height: 10px; border-radius: 50%; background: rgb(var(--c)); box-shadow: 0 0 10px rgb(var(--c) / .8); }
+  .blk.off .led { background: #3a3e48; box-shadow: none; } .blk.off .t b { color: var(--dim); }
+  .blk .t { min-width: 0; } .blk .t b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .blk .t small { display: block; color: var(--dim); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .blk .t small em { font-style: normal; color: rgb(var(--c)); }
+  .sw { width: 52px; height: 32px; border-radius: 16px; background: #3a3e48; position: relative; flex: none; transition: background .15s; }
+  .sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; transition: transform .15s; }
+  .sw.on { background: rgb(var(--c, 111 94 208)); } .sw.on::after { transform: translateX(20px); }
+  .sw:disabled { opacity: .35; }
+  .empty { color: var(--dim); text-align: center; padding: 40px 20px; line-height: 1.5; }
+
+  /* presets */
+  .pre { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; width: 100%; min-height: 48px; padding: 0 10px; border-radius: 12px; text-align: left; }
+  .pre:active { background: var(--raise); } .pre.on { background: var(--raise2); }
+  .pre i { font-style: normal; color: var(--faint); } .pre span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pre.on span { font-weight: 650; } .pre.on i { color: var(--gold); }
+  .search { width: 100%; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 0 12px; font: inherit; margin: 6px 0 4px; -webkit-user-select: text; user-select: text; }
+
+  /* tempo tab */
+  .tempo { display: grid; gap: 12px; padding: 12px 4px; }
+  .bpm { text-align: center; font-size: 64px; font-weight: 300; letter-spacing: -.02em; }
+  .bpm small { font-size: 15px; color: var(--dim); margin-left: 6px; }
+  .tap { height: 120px; border-radius: 22px; background: var(--raise2); font-size: 22px; font-weight: 700; letter-spacing: .08em; }
+  .tap:active { background: #343947; }
+  .row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .row3 button, .nudge button { height: 46px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); font-weight: 600; color: var(--dim); font-size: 13px; }
+  .row3 button.on { color: var(--ink); border-color: var(--accent); background: #262142; }
+  .nudge { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .nudge button { color: var(--ink); font-size: 15px; }
+  .note { color: var(--faint); font-size: 12.5px; text-align: center; line-height: 1.45; }
+
+  /* snapshots: always at the bottom, in reach of the thumb */
+  footer { background: var(--panel); border-top: 1px solid var(--line); padding: 8px 10px calc(var(--safe-b) + 8px); display: grid; gap: 6px; }
+  .snaps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .snaps button { height: 52px; border-radius: 12px; background: var(--raise); border: 1px solid var(--line); display: grid; align-content: center; padding: 0 6px; min-width: 0; }
+  .snaps button b { font-size: 11px; color: var(--faint); font-weight: 600; }
+  .snaps button span { font-weight: 600; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .snaps button.on { background: #2b2614; border-color: var(--gold); } .snaps button.on b { color: var(--gold); }
+
+  /* a block's controls: a sheet from the bottom */
+  .shade { position: fixed; inset: 0; background: rgb(0 0 0 / .55); z-index: 20; display: grid; align-items: end; animation: fade .15s; }
+  .sheet { background: var(--panel); border-radius: 20px 20px 0 0; border-top: 1px solid var(--line); max-height: 82vh; display: grid; grid-template-rows: auto auto minmax(0, 1fr);
+    padding-bottom: var(--safe-b); animation: up .2s ease-out; }
+  .grab { width: 40px; height: 5px; border-radius: 3px; background: #3a3e48; margin: 8px auto 0; }
+  .shead { display: grid; grid-template-columns: minmax(0, 1fr) auto 44px; gap: 10px; align-items: center; padding: 8px 12px 10px 18px; border-bottom: 1px solid var(--line); }
+  .shead b { display: block; font-size: 18px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .shead small { color: rgb(var(--c)); font-size: 12.5px; }
+  .sbody { overflow-y: auto; padding: 10px 18px 20px; display: grid; gap: 6px; }
+  .ctl { display: grid; gap: 2px; padding: 8px 0; }
+  .ctl .lab { display: flex; justify-content: space-between; font-size: 13.5px; color: var(--dim); } .ctl .lab b { color: var(--ink); font-weight: 600; }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; background: transparent; margin: 0; touch-action: pan-y; }
+  input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, rgb(var(--c)) var(--p, 50%), #343946 var(--p, 50%)); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; border-radius: 50%; background: #fff; margin-top: -11px; box-shadow: 0 2px 8px rgb(0 0 0 / .5); }
+  .tog { display: flex; justify-content: space-between; align-items: center; min-height: 52px; font-size: 14.5px; }
+  .more { color: var(--faint); font-size: 12.5px; text-align: center; padding: 8px 0 0; }
+  .toast { position: fixed; left: 12px; right: 12px; bottom: calc(var(--safe-b) + 140px); z-index: 30; background: #262a32; border: 1px solid #3a3f4b;
+    border-radius: 14px; padding: 12px 14px; font-size: 14px; box-shadow: 0 10px 30px rgb(0 0 0 / .5); animation: fade .15s; }
+  .full { display: block; margin: 18px auto 6px; color: var(--dim); font-size: 13px; text-decoration: underline; }
+  @keyframes up { from { transform: translateY(40px); opacity: 0; } }
+  @keyframes fade { from { opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <button class="step" id="prev" aria-label="Previous preset"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2 4 7l5 5"/></svg></button>
+    <button class="now" id="now"><small id="setlist">Connecting…</small><b id="preset">HX Edit Unbound</b></button>
+    <button class="hbtn next" id="next" aria-label="Next preset"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2l5 5-5 5"/></svg></button>
+    <button class="hbtn save" id="save" aria-label="Save to the Floor"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3 2.5h8l2.5 2.5v8.5h-10.5z"/><path d="M5.5 2.5v3.5h4.5v-3.5M5.5 13.5v-4h5v4"/></svg></button>
+    <div class="status" id="status"></div>
+  </header>
+  <nav><button data-tab="chain" class="on">Blocks</button><button data-tab="presets">Presets</button><button data-tab="tempo">Tempo</button></nav>
+  <main id="main"></main>
+  <footer><div class="snaps" id="snaps"></div></footer>
+</div>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  let state = null, catalog = null, version = -1, tab = 'chain', query = '', sheet = null, connected = false, lastOk = Date.now(), toastTimer = 0;
+  const post = (name, value) => fetch('/api/action', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name, value})})
+    .then(r => r.json()).then(handle).catch(() => {});
+  function handle(messages) {
+    for (const m of messages || []) {
+      if (m.type === 'state') state = m.state;
+      else if (m.type === 'catalog') catalog = m.catalog;
+      else if (m.type === 'notice' && m.text) toast(m.text);
+    }
+    draw();
+  }
+  function toast(text) {
+    document.querySelectorAll('.toast').forEach(t => t.remove());
+    const t = el('div', 'toast', text); document.body.append(t);
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.remove(), 4200);
+    t.onclick = () => t.remove();
+  }
+  async function poll() {
+    try {
+      const reply = await (await fetch('/api/live?since=' + version, {cache: 'no-store'})).json();
+      lastOk = Date.now(); connected = reply.connected;
+      if (reply.version !== version) { version = reply.version; handle(reply.messages); } else drawStatus();
+    } catch (_) { drawStatus(); }
+    setTimeout(poll, 350);
+  }
+
+  // ---- what a block is
+  const model = b => (catalog && catalog.models && catalog.models[b.model]) || {name: b.model, category: '', tint: [120, 120, 140], params: []};
+  const tint = b => (model(b).tint || [120, 120, 140]).join(' ');
+  const isNam = b => catalog && (catalog.nam || []).includes(b.model);
+  function title(b) {
+    if (isNam(b) && Number.isInteger(b.slot)) {
+      const c = (state.captures || []).find(x => x.slot === b.slot);
+      if (c) return c.name;
+    }
+    return model(b).name;
+  }
+  function sub(b) {
+    const m = model(b), bits = [m.category || ''];
+    if (b.stereo) bits.push('Stereo');
+    if (Number.isInteger(b.slot)) bits.push('slot ' + b.slot);
+    return bits.filter(Boolean).join(' · ');
+  }
+  const chainBlocks = () => (state && state.blocks || []).filter(b => /^block/.test(b.id))
+    .sort((a, b) => a.dsp - b.dsp || a.path - b.path || (a.position ?? 0) - (b.position ?? 0));
+  const selected = () => state && state.selected && (state.blocks || []).find(b => b.dsp === state.selected.dsp && b.id === state.selected.id);
+
+  // ---- values, as the Floor shows them
+  function shown(p, v) {
+    if (typeof v === 'boolean') return v ? 'On' : 'Off';
+    if (typeof v !== 'number') return '—';
+    const c = (catalog && catalog.controls && catalog.controls[p.display]) || {};
+    const scale = typeof c.dspToDisplayScale === 'number' ? c.dspToDisplayScale : (p.min >= 0 && p.max <= 1 ? 10 : 1);
+    let fmt = c.formatUnits || c.format;
+    if (Array.isArray(fmt)) { const band = fmt.find(f => v * scale >= f.lowerBound && v * scale <= f.upperBound) || fmt[0]; fmt = band.formatUnits || band.format; }
+    const x = v * scale;
+    if (typeof fmt === 'string' && /%\.(\d)f/.test(fmt)) { const d = Number(/%\.(\d)f/.exec(fmt)[1]); return fmt.replace(/%\.\df/, x.toFixed(d)).replace('%%', '%'); }
+    return (Math.round(x * 10) / 10).toString();
+  }
+
+  // ---- drawing
+  function drawStatus() {
+    const s = $('status'), stale = Date.now() - lastOk > 3000;
+    s.className = 'status' + (stale || !connected ? ' off' : '');
+    s.textContent = stale ? 'Not connected to the Mac. Is HX Edit Unbound open and on the same Wi‑Fi?' : connected ? '' : 'Waiting for HX Edit…';
+  }
+  function draw() {
+    drawStatus();
+    if (!state) return;
+    const p = state.preset || {}, names = (state.setlists && state.setlists.names) || [];
+    $('setlist').textContent = names[p.setlist] || ('Setlist ' + ((p.setlist ?? 0) + 1));
+    const b = $('preset'); b.replaceChildren(el('i', 'num', String(p.number ?? 0).padStart(3, '0')), document.createTextNode(p.name || ''));
+    if (state.modified) b.append(el('span', 'dot'));
+    $('save').classList.toggle('dirty', !!state.modified);
+    drawSnaps();
+    if (tab === 'chain') drawChain(); else if (tab === 'presets') drawPresets(); else drawTempo();
+    if (sheet) drawSheet();
+  }
+  function drawSnaps() {
+    const box = $('snaps'), snaps = (state.snapshots || []).slice(0, 8);
+    box.style.gridTemplateColumns = 'repeat(' + Math.min(4, Math.max(1, snaps.length)) + ', 1fr)';
+    box.replaceChildren(...snaps.map((name, i) => {
+      const x = el('button', i === state.snapshot ? 'on' : '');
+      x.append(el('b', '', String(i + 1)), el('span', '', name || 'Snapshot ' + (i + 1)));
+      x.onclick = () => { if (i !== state.snapshot) { state.snapshot = i; drawSnaps(); post('snapshot', i); } };
+      return x;
+    }));
+  }
+  function drawChain() {
+    const main = $('main'), blocks = chainBlocks(), sel = selected();
+    const keep = main.scrollTop;
+    main.replaceChildren();
+    if (!blocks.length) { main.append(el('div', 'empty', connected ? 'This preset has no blocks yet. Add them on the Mac or the iPad.' : 'Waiting for HX Edit on your Mac…')); return; }
+    let last = -1;
+    for (const b of blocks) {
+      if (b.dsp !== last) { main.append(el('h5', '', 'Path ' + (b.dsp + 1))); last = b.dsp; }
+      const row = el('button', 'blk' + (b.enabled === false ? ' off' : '') + (sel && sel.dsp === b.dsp && sel.id === b.id ? ' sel' : ''));
+      row.style.setProperty('--c', tint(b));
+      const t = el('div', 't'), s = el('small');
+      s.append(el('em', '', model(b).category || ''), document.createTextNode(sub(b).replace(model(b).category || '', '')));
+      t.append(el('b', '', title(b)), s);
+      const sw = el('button', 'sw' + (b.enabled !== false ? ' on' : '')); sw.setAttribute('aria-label', 'On or off');
+      sw.disabled = !model(b).bypass;
+      sw.onclick = e => { e.stopPropagation(); b.enabled = b.enabled === false; draw(); post('set', {dsp: b.dsp, id: b.id, key: '@enabled', value: b.enabled, phase: 'single'}); };
+      row.append(el('span', 'led'), t, sw);
+      row.onclick = () => openSheet(b);
+      main.append(row);
+    }
+    const full = el('button', 'full', 'Open the full editor'); full.onclick = () => { location.href = '/' + location.search; };
+    main.append(full);
+    main.scrollTop = keep;
+  }
+  function drawPresets() {
+    const main = $('main'), list = Array.isArray(state.presets) ? state.presets : null, p = state.preset || {};
+    const keepFocus = document.activeElement && document.activeElement.classList.contains('search');
+    const keep = main.scrollTop;
+    main.replaceChildren();
+    const search = el('input', 'search'); search.type = 'search'; search.placeholder = 'Search presets'; search.value = query;
+    search.oninput = () => { query = search.value; drawPresets(); };
+    main.append(search);
+    if (!list) { main.append(el('div', 'empty', 'The preset names come from HX Edit’s Presets list. Open the Presets list once on the Mac or the iPad.')); return; }
+    const q = query.trim().toLowerCase();
+    list.forEach((name, i) => {
+      if (q && !String(name).toLowerCase().includes(q) && !String(i).padStart(3, '0').includes(q)) return;
+      const row = el('button', 'pre' + (i === p.number ? ' on' : ''));
+      row.append(el('i', 'num', String(i).padStart(3, '0')), el('span', '', name || 'New Preset'));
+      row.onclick = () => {
+        if (i === p.number) return;
+        if (state.modified && !confirm('This preset has unsaved changes. Switch anyway? The changes are lost.')) return;
+        post('preset', i);
+      };
+      main.append(row);
+    });
+    main.scrollTop = keep;
+    if (keepFocus) { search.focus(); search.setSelectionRange(search.value.length, search.value.length); }
+  }
+  let taps = [];
+  function drawTempo() {
+    const main = $('main');
+    if (main.querySelector('.tempo')) { main.querySelector('.bpm').firstChild.textContent = state.tempo != null ? state.tempo.toFixed(1) : '—'; markModes(); return; }
+    main.replaceChildren();
+    const box = el('div', 'tempo'), bpm = el('div', 'bpm num'); bpm.append(document.createTextNode(state.tempo != null ? state.tempo.toFixed(1) : '—'), el('small', '', 'BPM'));
+    const tap = el('button', 'tap', 'TAP');
+    tap.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      const t = performance.now();
+      if (taps.length && t - taps[taps.length - 1] > 2000) taps = [];
+      taps.push(t); taps = taps.slice(-6);
+      if (taps.length >= 2) {
+        const gaps = taps.slice(1).map((v, i) => v - taps[i]), avg = gaps.reduce((a, b) => a + b, 0) / gaps.length;
+        setTempo(60000 / avg);
+      }
+    });
+    const nudge = el('div', 'nudge');
+    for (const d of [-5, -1, 1, 5]) { const x = el('button', '', (d > 0 ? '+' : '−') + Math.abs(d)); x.onclick = () => setTempo((state.tempo || 120) + d); nudge.append(x); }
+    const modes = el('div', 'row3');
+    ['Per Snapshot', 'Per Preset', 'Global'].forEach((w, m) => { const x = el('button', '', w); x.dataset.m = m; x.onclick = () => { state.tempoMode = m; markModes(); post('tempoMode', m); }; modes.append(x); });
+    box.append(bpm, tap, nudge, el('h5', '', 'Tempo follows'), modes, el('div', 'note', 'Per Snapshot and Per Preset are saved with the preset. Global is one tempo for every preset.'));
+    main.append(box); markModes();
+  }
+  function markModes() { document.querySelectorAll('.row3 button').forEach(b => b.classList.toggle('on', Number(b.dataset.m) === state.tempoMode)); }
+  function setTempo(v) {
+    v = Math.round(Math.min(240, Math.max(30, v)) * 10) / 10;
+    state.tempo = v; drawTempo(); post('tempo', v);
+  }
+
+  // ---- a block's controls
+  function openSheet(b) {
+    post('select', {dsp: b.dsp, id: b.id});
+    sheet = {dsp: b.dsp, id: b.id, drag: null};
+    drawSheet(true);
+  }
+  function closeSheet() { sheet = null; document.querySelectorAll('.shade').forEach(s => s.remove()); }
+  function drawSheet(fresh) {
+    const b = (state.blocks || []).find(x => x.dsp === sheet.dsp && x.id === sheet.id);
+    if (!b) { closeSheet(); return; }
+    const own = state.selected && state.selected.dsp === b.dsp && state.selected.id === b.id;
+    let shade = document.querySelector('.shade');
+    if (!shade || fresh) {
+      document.querySelectorAll('.shade').forEach(s => s.remove());
+      shade = el('div', 'shade'); const s = el('div', 'sheet');
+      s.append(el('div', 'grab'), el('div', 'shead'), el('div', 'sbody'));
+      shade.append(s); document.body.append(shade);
+      shade.onclick = e => { if (e.target === shade) closeSheet(); };
+      let y0 = null;
+      s.querySelector('.grab').parentElement.addEventListener('touchstart', e => { if (e.target.closest('.sbody')) return; y0 = e.touches[0].clientY; }, {passive: true});
+      s.addEventListener('touchend', e => { if (y0 !== null && e.changedTouches[0].clientY - y0 > 60) closeSheet(); y0 = null; });
+    }
+    const sh = shade.querySelector('.sheet'); sh.style.setProperty('--c', tint(b));
+    const head = sh.querySelector('.shead');
+    const hk = JSON.stringify([title(b), sub(b), b.enabled]);
+    if (head.dataset.k !== hk) {
+      head.dataset.k = hk; head.replaceChildren();
+      const t = el('div'); t.append(el('b', '', title(b)), el('small', '', sub(b)));
+      const sw = el('button', 'sw' + (b.enabled !== false ? ' on' : '')); sw.disabled = !model(b).bypass;
+      sw.onclick = () => { b.enabled = b.enabled === false; post('set', {dsp: b.dsp, id: b.id, key: '@enabled', value: b.enabled, phase: 'single'}); draw(); };
+      const x = el('button', 'hbtn', '✕'); x.onclick = closeSheet;
+      head.append(t, sw, x);
+    }
+    const body = sh.querySelector('.sbody'), params = (model(b).params || []).filter(p => p.kind === 'knob' || p.kind === 'switch' || typeof p.min === 'number');
+    if (!own) { if (!body.querySelector('.wait')) body.replaceChildren(el('div', 'more wait', 'Loading its controls…')); return; }
+    const values = state.values || {};
+    if (body.dataset.k !== b.dsp + b.id + b.model) {
+      body.dataset.k = b.dsp + b.id + b.model; body.replaceChildren();
+      for (const p of params) {
+        const v = values[p.id];
+        if (typeof v === 'boolean' || p.kind === 'switch') {
+          const row = el('div', 'tog'), sw = el('button', 'sw' + (v ? ' on' : '')); sw.dataset.key = p.id;
+          sw.onclick = () => { const now = !(state.values || {})[p.id]; (state.values || {})[p.id] = now; sw.classList.toggle('on', now); post('set', {dsp: b.dsp, id: b.id, key: p.id, value: now, phase: 'single'}); };
+          row.append(el('span', '', p.name), sw); body.append(row); continue;
+        }
+        if (typeof p.min !== 'number' || typeof p.max !== 'number') continue;
+        const row = el('div', 'ctl'), lab = el('div', 'lab'), val = el('b', 'num');
+        lab.append(el('span', '', p.name), val);
+        const r = el('input'); r.type = 'range'; r.min = p.min; r.max = p.max; r.step = (p.max - p.min) / 200; r.dataset.key = p.id;
+        let phase = null, sentAt = 0;
+        const paint = x => { val.textContent = shown(p, x); r.style.setProperty('--p', ((x - p.min) / (p.max - p.min) * 100) + '%'); };
+        r.addEventListener('input', () => {
+          const x = Number(r.value); paint(x); (state.values || {})[p.id] = x;
+          const now = performance.now();
+          if (!phase) { phase = 'move'; sentAt = now; post('set', {dsp: b.dsp, id: b.id, key: p.id, value: x, phase: 'begin'}); return; }
+          if (now - sentAt > 60) { sentAt = now; post('set', {dsp: b.dsp, id: b.id, key: p.id, value: x, phase: 'move'}); }
+        });
+        r.addEventListener('change', () => { post('set', {dsp: b.dsp, id: b.id, key: p.id, value: Number(r.value), phase: phase ? 'end' : 'single'}); phase = null; });
+        r.addEventListener('pointerdown', () => { sheet.drag = p.id; });
+        r.addEventListener('pointerup', () => { setTimeout(() => { if (sheet) sheet.drag = null; }, 400); });
+        row.append(lab, r); row._paint = paint; row.dataset.key = p.id; body.append(row);
+        const start = typeof values[p.id] === 'number' ? values[p.id] : typeof p.default === 'number' ? p.default : (p.min + p.max) / 2;
+        r.value = start; paint(start); if (typeof values[p.id] !== 'number') val.textContent = '—';
+      }
+      if (!params.length) body.append(el('div', 'more', 'This block has no controls to change here.'));
+      body.append(el('div', 'more', 'Model changes, routing and controllers: use the full editor on the Mac or the iPad.'));
+    }
+    // (follow HX Edit's values, except the one under the finger)
+    body.querySelectorAll('.ctl').forEach(row => {
+      const v = values[row.dataset.key];
+      if (typeof v === 'number' && sheet.drag !== row.dataset.key) { row.querySelector('input').value = v; row._paint(v); }
+    });
+    body.querySelectorAll('.tog .sw').forEach(sw => sw.classList.toggle('on', !!values[sw.dataset.key]));
+  }
+
+  // ---- the header and the tabs
+  $('prev').onclick = () => { if (state && state.modified && !confirm('This preset has unsaved changes. Switch anyway?')) return; post('preset', 'previous'); };
+  $('next').onclick = () => { if (state && state.modified && !confirm('This preset has unsaved changes. Switch anyway?')) return; post('preset', 'next'); };
+  $('now').onclick = () => setTab('presets');
+  $('save').onclick = () => { if (state && state.previewing) { toast('A preview is playing. End it on the Mac first.'); return; } post('save', null); toast('Saving to the Floor…'); };
+  function setTab(name) { tab = name; document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === name)); $('main').replaceChildren(); $('main').scrollTop = 0; draw(); }
+  document.querySelectorAll('nav button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
+  document.addEventListener('gesturestart', e => e.preventDefault());
+
+  fetch('/api/boot').then(r => r.json()).then(handle).catch(() => {});
+  poll();
+})();
+</script>
+</body>
+</html>
